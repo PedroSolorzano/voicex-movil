@@ -123,6 +123,11 @@ def _cargar_modelos() -> None:
 
 @asynccontextmanager
 async def _vida(_: FastAPI):
+    # Refuse to start without a token, however the server is launched (not just
+    # through arrancar.sh): an empty token used to let every request through.
+    if not TOKEN:
+        raise RuntimeError("VOZ_TOKEN vacío: el servidor no arranca sin token. "
+                           "Usa ./arrancar.sh, que lo lee de tools/mlx/.token.")
     _cargar_voces()
     _gpu.submit(_cargar_modelos)
     yield
@@ -133,10 +138,11 @@ app = FastAPI(title="VoiceX voz", lifespan=_vida)
 
 
 def exigir_token(authorization: str | None = Header(default=None)) -> None:
-    """Opcional a propósito, pero recomendado: el puerto queda abierto en toda
-    la red local y `/health` enumera voces que son grabaciones de personas."""
+    """Mandatory: the token is what keeps out whoever reaches the port through
+    the tailnet, and `/health` lists voices that are recordings of people.
+    Without a token every request is refused; it never means "open"."""
     if not TOKEN:
-        return
+        raise HTTPException(503, "servidor sin token configurado")
     esperado = f"Bearer {TOKEN}"
     if not authorization or not hmac.compare_digest(authorization, esperado):
         raise HTTPException(401, "token inválido")

@@ -108,7 +108,7 @@ archivo sirve a todas.
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `VOZ_TOKEN` | `.token` (lo lee `arrancar.sh`) | Credencial. Sin ella el servidor no pide nada, lo cual en una WiFi ajena enumera tus voces a cualquiera. |
+| `VOZ_TOKEN` | `.token` (lo lee `arrancar.sh`) | Credencial, **obligatoria**: sin ella el servidor no arranca (`_vida` en `server.py`), y si aun así faltara, `exigir_token` rechaza todo con `503`. Antes, vacía significaba abierto a cualquiera. |
 | `VOZ_PUERTO` | `8765` | Puerto. **No 5000 ni 7000**: macOS los usa para AirPlay. |
 | `VOZ_MOTORES` | `qwen3,chatterbox2` | Cuáles cargar. Con uno solo ahorra memoria; con `VOZ_MOTORES=""` no carga ninguno (~80 MB en vez de ~7,6 GB) y el servidor solo recibe reportes. |
 | `VOZ_MAX_CHARS` | `380` | A partir de cuándo se parte un párrafo. |
@@ -146,19 +146,33 @@ Es el mismo formato que dejaba el proxy de nginx que los recibía antes, y
 
 ## Que el teléfono llegue al Mac
 
-El servidor escucha en todas las interfaces. La dirección va compilada en el APK
-(`tools/release/voz.json`), y hoy es la de **Tailscale**
-(`http://100.127.104.30:8765`), que es fija y sirve también fuera de casa. Las
-dos opciones:
+El servidor escucha **solo en `127.0.0.1`** (`arrancar.sh`): nadie en la WiFi
+llega al puerto, aunque conozca el token. El teléfono entra por **Tailscale**, que
+reenvía el puerto 8765 de la IP fija del Mac (`http://100.127.104.30:8765`, la de
+`tools/release/voz.json`, compilada en el APK) a `127.0.0.1:8765`:
 
-- **Misma WiFi:** `http://192.168.x.x:8765`. Funciona sin instalar nada, pero esa
-  IP la reparte el router y puede cambiar: reservarla en el router, o recompilar.
-- **Tailscale:** una IP `100.x` fija que además funciona fuera de casa. Hay que
-  instalarlo en el Mac y en el teléfono con la misma cuenta.
+```bash
+tailscale serve --bg --tcp 8765 tcp://127.0.0.1:8765
+tailscale serve status    # debe decir "(tailnet only)" y "|--> tcp://127.0.0.1:8765"
+```
 
-Con token, cualquiera en la red que no lo conozca recibe `401`. Aun así, no es
-un secreto: va dentro del APK en claro (ver
-`tools/release/README.md`, "Lo que un APK no puede esconder").
+`arrancar.sh` lo ejecuta en cada arranque; es idempotente. Con `--bg` la regla
+queda guardada en Tailscale y sobrevive a cerrar la terminal, a `tailscale
+down`/`up` y a reiniciar. **Nunca `tailscale funnel`**: eso publicaría el puerto
+en internet.
+
+Si Tailscale está apagado al arrancar, `arrancar.sh` lo avisa y el servidor
+queda solo para el propio Mac (`bajar`, `curl`). El teléfono no llega y la app se
+repliega a Edge **sin avisar**, así que el aviso no es decorativo.
+
+La WiFi directa (`http://192.168.x.x:8765`) **ya no funciona**, a propósito: el
+token va en claro dentro del APK (ver `tools/release/README.md`, "Lo que un APK
+no puede esconder"), así que no basta para cerrar el puerto a quien comparta la
+red. Ahora el token protege lo que llega por la tailnet, que solo forman tus
+propios dispositivos.
+
+Como todo llega desde `127.0.0.1`, el servidor no ve la IP real del teléfono. No
+importa: el límite de reportes es global, no por cliente.
 
 ## Prueba rápida
 

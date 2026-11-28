@@ -99,7 +99,15 @@ Invariantes que ya causaron bugs y conviene no romper:
   `PUT /report/audio/…`): no tienen dirección ni credencial propias, y sin
   `VOICE_URL` `Reporter.canDeliver` es falso y Ajustes no ofrece la sección. Lo
   recibido se vuelca a `docs/` con `tools/reportes/procesar.sh`. El acceso al Mac
-  va por Tailscale (`tools/release/voz.json`), no por un túnel público.
+  va por Tailscale (`tools/release/voz.json`), no por un túnel público. Sin
+  token, `server.py` no arranca.
+- **El servidor escucha solo en `127.0.0.1`**; el teléfono llega por
+  `tailscale serve --bg --tcp 8765 tcp://127.0.0.1:8765`, que reenvía la IP
+  100.x del Mac a loopback (lo pone `tools/mlx/arrancar.sh`). Si esa regla se
+  pierde (`tailscale serve reset`, Tailscale apagado al arrancar), el sondeo se
+  agota y la app vuelve a Edge **en silencio**: lo primero es mirar
+  `tailscale serve status`. Nunca `funnel`, ni volver a `--host 0.0.0.0`: eso
+  expone el puerto a la WiFi, y el token, que va en claro en el APK, no basta.
 - **El token de Edge (`Sec-MS-GEC`) lo cambia Microsoft sin avisar.** La versión
   2 es `<CS64>-<SHA256 propio>` y vive en `lib/tts/edge_drm.dart`, portada de
   `rany2/edge-tts`, que es la fuente de verdad; la versión 1 (un SHA-256 simple)
