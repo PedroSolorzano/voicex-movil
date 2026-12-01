@@ -208,3 +208,42 @@ referencia esta entrada, no al revés.
 
 ---
 
+## 2026-11-25 07:41 — bug — pedro
+
+**Contexto:** Visión ciega, capítulo 3, Chatterbox
+
+**Nota de voz transcrita:**
+
+> Quiero registrar una mejora. Actualmente cuando falla la conexión lo que la hace es tratar de descargar con Edge. Pero eso tiene sentido solo cuando estás escuchando de forma activa. Pero cuando le da descargar todo a un capítulo o cuando uno le da descargar de aquí para adelante, no tiene sentido porque realmente lo que uno quiere es escuchar con un motor específico de voz. Entonces para esos casos, para cuando uno le da descargar todo, no tiene sentido tratar de descargar con Edge porque no es lo que uno quiere descargar. Entonces quiero hacer esa corrección. Otra corrección que tengo o mejo… (recortado)
+
+**Diagnóstico:**
+- 07:39:33 /health ok 463ms
+- 07:38:30 /health ok 479ms
+- 07:37:25 /health ok 474ms
+- 07:35:24 /health ok 611ms
+- 06:46:44 /health unreachable 8003ms (intento 2)
+- 06:46:35 /health unreachable 5002ms
+- 06:46:25 /health unreachable 8003ms (intento 2)
+- 06:46:17 /health unreachable 5001ms
+
+---
+
+## 2026-11-27 19:59 — bug — pedro
+
+**Contexto:** Visión ciega, capítulo 4, Chatterbox
+
+> Es una prueba
+
+---
+
+## 2026-11-27 23:41 — bug — pedro
+
+**Contexto:** Visión ciega, capítulo 5
+
+> PRUEBA de conexion tras cerrar el puerto a loopback. Ignorar.
+
+**Diagnóstico:**
+- 23:40:27 /health ok 99ms
+
+---
+
