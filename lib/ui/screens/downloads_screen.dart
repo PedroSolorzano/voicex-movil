@@ -9,8 +9,10 @@ import '../../storage/audio_usage.dart';
 import '../../storage/book_exporter.dart';
 import '../../config/server_config.dart';
 import '../../storage/mac_audio_fetcher.dart';
+import '../../storage/mac_import_job.dart';
 import '../../storage/repositories.dart';
 import '../providers/reader_provider.dart' show cacheFormatTag;
+import '../app_messenger.dart';
 import '../widgets/audio_labels.dart';
 
 /// Where the app keeps the audio it writes: the cache in the temporary folder,
@@ -71,13 +73,23 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   List<BookAudioUsage>? _books;
   StrayAudio _stray = StrayAudio.none;
 
-  /// Progress of a network fetch from the Mac, while one runs.
-  ({int done, int total})? _fetching;
+  /// The screen on display, if any, which takes the summary of an import
+  /// from the Mac when it ends. With none open the summary goes to a snackbar
+  /// over whatever is on screen: the import outlives the screen that started
+  /// it (see [MacImportJob]).
+  static _DownloadsScreenState? _visible;
 
   @override
   void initState() {
     super.initState();
+    _visible = this;
     _load();
+  }
+
+  @override
+  void dispose() {
+    if (identical(_visible, this)) _visible = null;
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -145,54 +157,80 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       _said('Este teléfono no tiene dónde recibir audios.');
       return;
     }
+    final macServer = widget.macServer;
+    final docsDir = widget.docsDir;
     // First over the network (Tailscale), then whatever is in the inbox:
     // what came by cable and what was just fetched go through the same import.
-    setState(() => _fetching = (done: 0, total: 0));
-    FetchResult fetch;
-    try {
-      fetch = await fetchMacAudio(
-        baseUrl: widget.macServer.url,
-        token: widget.macServer.token,
+    MacImportJob.start(
+      fetch: (onProgress) => fetchMacAudio(
+        baseUrl: macServer.url,
+        token: macServer.token,
         inbox: inbox,
         formatTag: cacheFormatTag,
-        onProgress: (done, total) {
-          if (mounted) setState(() => _fetching = (done: done, total: total));
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _fetching = null);
-    }
-    final result = await importMacAudio(
-      inbox: inbox,
-      docsDir: await widget.docsDir(),
-      formatTag: cacheFormatTag,
+        onProgress: onProgress,
+      ),
+      import: () async => importMacAudio(
+        inbox: inbox,
+        docsDir: await docsDir(),
+        formatTag: cacheFormatTag,
+      ),
+      onDone: (outcome) => _announce(outcome, cableOnly: macServer.url.isEmpty),
     );
-    await _load();
-    if (!mounted) return;
-    if (result.nothingFound && fetch.problems.isEmpty) {
-      _said(
-        widget.macServer.url.isEmpty
-            ? 'No hay audios esperando. En el Mac: tools/audios/pasar.sh'
-            : 'Nada nuevo en el Mac: ya tienes todo lo que generó.',
-      );
+  }
+
+  /// Tells how an import ended, wherever the person is by then.
+  static void _announce(MacImportOutcome outcome, {required bool cableOnly}) {
+    final screen = _visible;
+    if (screen != null && screen.mounted) {
+      screen._showOutcome(outcome, cableOnly: cableOnly);
       return;
     }
-    final lines = [
+    appMessengerKey.currentState?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text(
+          outcome.nothingFound
+              ? 'Audios del Mac: no había nada nuevo.'
+              : 'Audios del Mac: ${_outcomeLines(outcome).join(' ')}',
+        ),
+      ),
+    );
+  }
+
+  static List<String> _outcomeLines(MacImportOutcome outcome) {
+    final fetch = outcome.fetch, result = outcome.import;
+    return [
       ...fetch.problems,
       if (result.imported > 0)
         result.imported == 1
             ? 'Se importó 1 párrafo; ya se oye sin conexión.'
             : 'Se importaron ${paragraphsLabel(result.imported)}; ya se oyen '
-                'sin conexión.',
+                  'sin conexión.',
       if (result.alreadyThere > 0)
         '${paragraphsLabel(result.alreadyThere)} ya estaban descargados.',
       ...result.problems,
     ];
+  }
+
+  Future<void> _showOutcome(
+    MacImportOutcome outcome, {
+    required bool cableOnly,
+  }) async {
+    await _load();
+    if (!mounted) return;
+    if (outcome.nothingFound) {
+      _said(
+        cableOnly
+            ? 'No hay audios esperando. En el Mac: tools/audios/pasar.sh'
+            : 'Nada nuevo en el Mac: ya tienes todo lo que generó.',
+      );
+      return;
+    }
     await showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Importar audios del Mac'),
-        content: Text(lines.join('\n\n')),
+        content: Text(_outcomeLines(outcome).join('\n\n')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -317,15 +355,20 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                   strayKb: _stray.kb,
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.download_for_offline_outlined),
-                  label: Text(switch (_fetching) {
-                    null => 'Importar audios del Mac',
-                    (done: _, total: 0) => 'Buscando en el Mac…',
-                    (:final done, :final total) =>
-                      'Trayendo del Mac: $done de $total',
-                  }),
-                  onPressed: _fetching == null ? _importFromMac : null,
+                // Listens to the app-wide job, not to this screen: leaving and
+                // coming back shows the run still going, and no second one.
+                ValueListenableBuilder(
+                  valueListenable: MacImportJob.progress,
+                  builder: (context, fetching, _) => OutlinedButton.icon(
+                    icon: const Icon(Icons.download_for_offline_outlined),
+                    label: Text(switch (fetching) {
+                      null => 'Importar audios del Mac',
+                      (done: _, total: 0) => 'Buscando en el Mac…',
+                      (:final done, :final total) =>
+                        'Trayendo del Mac: $done de $total',
+                    }),
+                    onPressed: fetching == null ? _importFromMac : null,
+                  ),
                 ),
                 TextButton.icon(
                   icon: const Icon(Icons.menu_book_outlined, size: 18),

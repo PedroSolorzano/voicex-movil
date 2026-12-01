@@ -11,7 +11,8 @@ Esquema de versiones: `MAJOR.MINOR.PATCH-PHASE.N+BUILD`
 
 ## Sin publicar
 
-Un toque de más en la barra de progreso ya no te saca de donde ibas.
+Un toque de más en la barra de progreso ya no te saca de donde ibas, y traer
+audios del Mac ya no obliga a quedarse mirando la pantalla.
 
 ### La barra ya no salta con un toque, y todo salto se puede deshacer
 
@@ -23,6 +24,18 @@ arriba te mandaba a otra parte del libro, sin forma fácil de volver
 con la barra o con el índice de capítulos aparece durante 8 s un aviso con
 **Volver**, que te deja en pausa en el párrafo donde estabas (`jumpWithUndo`
 en `reader_screen.dart`).
+
+### Importar audios del Mac sigue aunque vuelvas al libro
+
+La importación vivía en el estado de la pantalla de descargas. Al salir no se
+cortaba, pero se perdía el contador y el resumen final, y al volver el botón
+aparecía libre: un segundo toque lanzaba otra descarga de los mismos archivos
+en paralelo. Ahora la lleva `MacImportJob` (`lib/storage/mac_import_job.dart`),
+que es de la app: al volver a la pantalla se ve el progreso de la que sigue
+corriendo, un segundo toque no arranca otra, y si al terminar estás en otra
+pantalla el resumen aparece abajo (`appMessengerKey`). Sigue sin ser un servicio
+en segundo plano: si Android cierra la app, lo ya bajado queda en la carpeta de
+entrada y se importa la próxima vez.
 
 ## 0.14.1-preview.1 — 2026-11-26
 

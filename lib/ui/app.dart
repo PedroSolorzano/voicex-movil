@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../services/reading_reminders.dart';
+import 'app_messenger.dart';
 import 'providers/reading_stats_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/book_downloads_screen.dart';
@@ -111,6 +112,7 @@ class _VoiceXAppState extends ConsumerState<VoiceXApp> {
         'system' => ThemeMode.system,
         _ => ThemeMode.dark,
       },
+      scaffoldMessengerKey: appMessengerKey,
       routerConfig: _router,
     );
   }
