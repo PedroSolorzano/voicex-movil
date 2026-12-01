@@ -9,6 +9,21 @@ Esquema de versiones: `MAJOR.MINOR.PATCH-PHASE.N+BUILD`
 
 ---
 
+## Sin publicar
+
+Un toque de más en la barra de progreso ya no te saca de donde ibas.
+
+### La barra ya no salta con un toque, y todo salto se puede deshacer
+
+La barra de progreso está justo encima del botón de pausa, y el `Slider` de
+Flutter salta con solo tocar la línea: una pausa que caía unos milímetros más
+arriba te mandaba a otra parte del libro, sin forma fácil de volver
+(reporte del 2026-12-01). Ahora la barra solo se mueve si la arrastras
+(`SliderInteraction.slideOnly` en `_ProgressSlider`), y después de un salto
+con la barra o con el índice de capítulos aparece durante 8 s un aviso con
+**Volver**, que te deja en pausa en el párrafo donde estabas (`jumpWithUndo`
+en `reader_screen.dart`).
+
 ## 0.14.1-preview.1 — 2026-11-26
 
 Los reportes que se hacen con el Mac apagado ya no se quedan esperando de más, y

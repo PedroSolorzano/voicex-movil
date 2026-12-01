@@ -859,7 +859,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             scrollController: scrollCtrl,
             onSelect: (idx) {
               Navigator.pop(context);
-              ref.read(readerProvider.notifier).navigateChapter(idx);
+              if (idx == reader.chapterIndex) return;
+              final notifier = ref.read(readerProvider.notifier);
+              jumpWithUndo(
+                context,
+                notifier,
+                from: reader.globalParagraph,
+                message: 'Saltaste a ${book.chapters[idx].title}',
+                jump: () => notifier.navigateChapter(idx),
+              );
             },
           ),
         ),
@@ -1338,6 +1346,34 @@ class _BottomBar extends StatelessWidget {
 ///
 /// Mientras se arrastra manda el valor local, no el del estado: sin eso el
 /// pulgar da saltos, porque el estado solo cambia cuando se suelta.
+/// Runs [jump] and offers, for a few seconds, a way back to [from].
+///
+/// A jump across the book is the one move that is hard to undo by hand: the
+/// old position is a paragraph number nobody remembers. Landing back returns
+/// the reader paused on that paragraph -- it was most likely a missed pause.
+Future<void> jumpWithUndo(
+  BuildContext context,
+  ReaderNotifier notifier, {
+  required int from,
+  required String message,
+  required Future<void> Function() jump,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  await jump();
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'Volver',
+          onPressed: () => notifier.jumpToGlobalIndex(from),
+        ),
+      ),
+    );
+}
+
 class _ProgressSlider extends StatefulWidget {
   const _ProgressSlider({
     required this.reader,
@@ -1382,9 +1418,21 @@ class _ProgressSliderState extends State<_ProgressSlider> {
         label: '${((valor / (total - 1)) * 100).round()} %',
         divisions: total > 1 ? total - 1 : null,
         onChanged: (v) => setState(() => _arrastrando = v),
+        // A tap on the track no longer jumps: the bar sits right above the
+        // play button, and a pause that landed a few millimetres high threw
+        // the reading position across the book. Only a drag moves it.
+        allowedInteraction: SliderInteraction.slideOnly,
         onChangeEnd: (v) {
           setState(() => _arrastrando = null);
-          widget.notifier.jumpToGlobalIndex(v.round());
+          final target = v.round();
+          if (target == widget.reader.globalParagraph) return;
+          jumpWithUndo(
+            context,
+            widget.notifier,
+            from: widget.reader.globalParagraph,
+            message: 'Saltaste al ${((target / (total - 1)) * 100).round()} %',
+            jump: () => widget.notifier.jumpToGlobalIndex(target),
+          );
         },
       ),
     );
